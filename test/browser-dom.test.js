@@ -43,6 +43,7 @@ async function loadBrowserContext(options = {}) {
       },
     },
     encodeURIComponent,
+    URL,
     atob(value) {
       return Buffer.from(value, 'base64').toString('binary');
     },
@@ -1172,6 +1173,59 @@ test('FYShuffle.observe fallback prefers per-element fallback text', async () =>
   });
 
   assert.deepEqual(childText(context.document.root), ['Use the contact form below']);
+});
+
+test('apply creates links for allowed protocols and defaults the label to the href', async () => {
+  const { FYShuffle, document } = await loadBrowserContext({ document: new FakeDocument() });
+  for (const href of ['tel:+4712345678', 'sms:+4712345678', 'mailto:hello@example.org',
+    'https://example.org/path', 'http://example.org/path']) {
+    const element = new FakeElement('span', {
+      className: 'contact', dataset: { content: FYShuffle.FYForward(JSON.stringify({ href }), 42) },
+    });
+    document.root.appendChild(element);
+    FYShuffle.apply({ key: 42, link: 'contact' });
+    const anchor = document.root.children.at(-1);
+    assert.equal(anchor.tagName, 'A');
+    assert.equal(anchor.href, href);
+    assert.equal(anchor.textContent, href);
+  }
+});
+
+test('invalid link payloads never replace the placeholder', async () => {
+  const context = await loadBrowserContext();
+  for (const payload of ['not JSON', 'null', '{}', '{"href":5}', '{"href":"tel:123","text":null}',
+    ...['javascript:void(0)', 'data:text/plain,hello', 'file:///tmp/example',
+      '/relative', '//example.org', 'https://'].map(href => JSON.stringify({ href }))]) {
+    const element = new FakeElement('span', {
+      className: 'contact', dataset: { content: context.FYForward(payload, 42) },
+    });
+    context.document = new FakeDocument([element]);
+    assert.throws(() => context.FYShuffle.apply({ key: 42, link: 'contact' }));
+    assert.deepEqual(context.document.root.children, [element]);
+  }
+});
+
+test('observe and declarative init defer generic links until intersection', async () => {
+  for (const declarative of [false, true]) {
+    const IntersectionObserver = createFakeIntersectionObserver();
+    const context = await loadBrowserContext({ IntersectionObserver });
+    const payload = { href: 'tel:+4712345678', text: '<b>Call us</b>' };
+    const element = new FakeElement('span', {
+      id: 'contact',
+      dataset: { fyshuffle: 'link', key: '42', content: context.FYForward(JSON.stringify(payload), 42) },
+    });
+    context.document = new FakeDocument([element]);
+    if (declarative) context.FYShuffle.init();
+    else context.FYShuffle.observe({ key: 42, link: '#contact' });
+    const observer = IntersectionObserver.instances[0];
+    assert.deepEqual(observer.observed, [element]);
+    assert.deepEqual(context.document.root.children, [element]);
+    observer.trigger([{ target: element, isIntersecting: true, intersectionRatio: 1 }]);
+    const anchor = context.document.root.children[0];
+    assert.equal(anchor.href, payload.href);
+    assert.equal(anchor.textContent, payload.text);
+    assert.deepEqual(observer.unobserved, [element]);
+  }
 });
 
 test('FYShuffle.apply processes mailto targets using simple class names', async () => {

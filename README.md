@@ -138,9 +138,28 @@ Declarative markup can opt in with `data-fyshuffle` and a per-element `data-key`
 </script>
 ```
 
-Use `data-fyshuffle="mailto"`, `data-fyshuffle="text"`, or `data-fyshuffle="scramble"`.
+Use `data-fyshuffle="mailto"`, `data-fyshuffle="link"`, `data-fyshuffle="text"`, or `data-fyshuffle="scramble"`.
 Declarative elements must include `data-content`. By default, each declarative element must also
 include `data-key`.
+
+For a general link, obfuscate a JSON object with an absolute `href` and optional
+plain-text label (`text`). For example, this command encodes a telephone link:
+
+```sh
+fyshuffle encode --key 42 --text '{"href":"tel:+4712345678","text":"Call us"}'
+```
+
+```html
+<span data-fyshuffle="link" data-key="42"
+      data-content="0JwVI1cEQNcjdIy4MjwdoQGzfMmhdCosNkINVgziesiOdX4G6GViIymbii">Protected contact</span>
+```
+
+With `FYShuffle.init()`, the span becomes `<a href="tel:+4712345678">Call us</a>` on
+intersection. For class-based targeting, use `FYShuffle.apply({ key: 42, link: 'contact' })`
+or `FYShuffle.observe({ key: 42, link: 'contact' })` on a span with class `contact`.
+Without `text`, the link displays the decoded href. Allowed schemes are `https:`, `http:`,
+`mailto:`, `tel:`, and `sms:`; invalid payloads and unsupported URLs throw before
+the span is replaced. Use the dedicated `mailto` mode to construct email headers from fields.
 
 The key can also be loaded from the server:
 
