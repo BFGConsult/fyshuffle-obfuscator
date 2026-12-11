@@ -1,5 +1,5 @@
 console.warn(
-  'FYShuffle: You are using the unversioned FYShuffle.js. For long-term stability, consider switching to a stable versioned file like FYShuffle.v0.10.1.js',
+  'FYShuffle: You are using the unversioned FYShuffle.js. For long-term stability, consider switching to a stable versioned file like FYShuffle.v0.11.0.js',
 );
 
 /* FYShuffle.js — browser (UMD-style) */
@@ -282,9 +282,31 @@ function replaceWithPlainText(element, text) {
 }
 const transformByMode = {
   mailto: transformMailtoElement,
+  link: transformLinkElement,
   text: transformTextElement,
   scramble: transformScrambleElement,
 };
+const linkProtocols = new Set(['https:', 'http:', 'mailto:', 'tel:', 'sms:']);
+function transformLinkElement(element, key) {
+  const payload = JSON.parse(FYBackward(element.dataset.content, key));
+  if (
+    !payload ||
+    typeof payload.href !== 'string' ||
+    (payload.text !== undefined && typeof payload.text !== 'string')
+  ) {
+    throw new TypeError(
+      'FYShuffle: link requires a string href and optional string text',
+    );
+  }
+  const url = new URL(payload.href);
+  if (!linkProtocols.has(url.protocol)) {
+    throw new TypeError('FYShuffle: unsupported link protocol');
+  }
+  const anchor = document.createElement('a');
+  anchor.href = url.href;
+  anchor.textContent = payload.text ?? payload.href;
+  element.parentNode.replaceChild(anchor, element);
+}
 function transformMailtoElement(element, key) {
   const decodedContent = FYBackward(element.dataset['content'], key);
   const compact = parseCompactMailto(decodedContent);
@@ -410,6 +432,9 @@ function applyConfig(config) {
   if (config.mailto !== undefined) {
     applyTarget(config.mailto, key, transformMailtoElement);
   }
+  if (config.link !== undefined) {
+    applyTarget(config.link, key, transformLinkElement);
+  }
   if (config.text !== undefined) {
     applyTarget(config.text, key, transformTextElement);
   }
@@ -433,6 +458,7 @@ function collectConfigTargets(config, key) {
     });
   };
   addTargets(config.mailto, transformMailtoElement);
+  addTargets(config.link, transformLinkElement);
   addTargets(config.text, transformTextElement);
   addTargets(config.scramble, transformScrambleElement);
   return targets;
